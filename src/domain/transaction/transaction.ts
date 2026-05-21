@@ -25,5 +25,6 @@ export class Transaction {
   get txnType() { return this.p.txnType; } get qtyDelta() { return this.p.qtyDelta; }
   get batchId() { return this.p.batchId; } get unitCostCents() { return this.p.unitCostCents; }
   get supplierId() { return this.p.supplierId; } get referenceTxnId() { return this.p.referenceTxnId; }
+  get reasonCode() { return this.p.reasonCode; }
   get performedAt() { return this.p.performedAt; }
 }
