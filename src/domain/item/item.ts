@@ -38,5 +38,6 @@ export class Item {
   get shelfLifeDays() { return this.props.shelfLifeDays; }
   get reorderMin() { return this.props.reorderMin; }
   get reorderMax() { return this.props.reorderMax; }
+  get preferredSupplierId() { return this.props.preferredSupplierId; }
   get archived() { return this.props.archived; }
 }
