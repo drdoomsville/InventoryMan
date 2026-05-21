@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { qty, Qty } from "@/lib/qty";
+import { qty } from "@/lib/qty";
 import { money } from "@/lib/money";
 
 describe("Qty", () => {
