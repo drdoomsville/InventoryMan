@@ -24,3 +24,22 @@ jobs:
           name: coverage-report
           path: coverage/
       - run: npm run build
+
+  integration:
+    runs-on: ubuntu-latest
+    # First run pulls ~13 Supabase Docker images. Give it room.
+    timeout-minutes: 20
+    # These are the well-known default local-Supabase keys derived from the
+    # default JWT secret; identical across every `supabase init` install. Not
+    # secrets — safe to inline.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+      SUPABASE_SERVICE_ROLE_KEY: sb_secret_N7UND0UgjKTVK-Uodkm0Hg_xSvEMPvz
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: "20", cache: "npm" }
+      - run: npm ci
+      - run: npx supabase start
+      - run: npm run test:integration
