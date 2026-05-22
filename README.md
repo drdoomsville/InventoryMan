@@ -1,4 +1,5 @@
 [![CI](https://github.com/drdoomsville/InventoryMan/actions/workflows/ci.yml/badge.svg)](https://github.com/drdoomsville/InventoryMan/actions/workflows/ci.yml)
+![coverage](https://img.shields.io/badge/coverage-96%25-brightgreen)
 
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
