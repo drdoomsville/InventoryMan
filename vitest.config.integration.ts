@@ -21,7 +21,9 @@ export default defineConfig(({ mode }) => {
       pool: "forks",
       fileParallelism: false,
       sequence: { concurrent: false },
-      hookTimeout: 60000,
+      // `supabase db reset` alone can take 60-90s on GitHub-hosted runners
+      // (slower disk + docker). Add headroom for the auth-health probe.
+      hookTimeout: 180000,
       testTimeout: 30000,
     },
     resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
