@@ -21,5 +21,8 @@ export class Batch {
   get id() { return this.p.id; } get itemId() { return this.p.itemId; }
   get prepDate() { return this.p.prepDate; } get expiryDate() { return this.p.expiryDate; }
   get qtyInitial() { return this.p.qtyInitial; } get qtyRemaining() { return this.p.qtyRemaining; }
+  get preppedBy() { return this.p.preppedBy; }
+  get recipeIdUsed() { return this.p.recipeIdUsed; }
+  get notes() { return this.p.notes; }
   get isEmpty() { return this.p.qtyRemaining === 0; }
 }
