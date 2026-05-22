@@ -15,4 +15,27 @@ describe("Item", () => {
   it("rejects empty name", () => {
     expect(() => Item.create({ id: "i3", name: "", category: "raw", unit: "g" })).toThrow(/name/);
   });
+  it("rejects reorderMax < reorderMin", () => {
+    expect(() =>
+      Item.create({ id: "i4", name: "Salt", category: "raw", unit: "g", reorderMin: 10, reorderMax: 5 })
+    ).toThrow(/reorderMax/);
+  });
+  it("exposes id, name, category, unit, reorder bounds, preferredSupplierId via getters", () => {
+    const i = Item.create({
+      id: "i5",
+      name: "Salt",
+      category: "raw",
+      unit: "g",
+      preferredSupplierId: "sup1",
+      reorderMin: 5,
+      reorderMax: 50,
+    });
+    expect(i.id).toBe("i5");
+    expect(i.name).toBe("Salt");
+    expect(i.category).toBe("raw");
+    expect(i.unit).toBe("g");
+    expect(i.preferredSupplierId).toBe("sup1");
+    expect(i.reorderMin).toBe(5);
+    expect(i.reorderMax).toBe(50);
+  });
 });

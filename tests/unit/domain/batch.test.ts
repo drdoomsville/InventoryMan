@@ -30,4 +30,26 @@ describe("Batch", () => {
     });
     expect(() => b.consume(6)).toThrow(/insufficient/i);
   });
+  it("exposes id, itemId, dates, preppedBy, recipeIdUsed, notes, isEmpty via getters", () => {
+    const b = Batch.create({
+      id: "b5",
+      itemId: "marinara",
+      prepDate: "2026-05-20",
+      expiryDate: "2026-05-27",
+      qtyInitial: 5,
+      preppedBy: "u1",
+      recipeIdUsed: "r1",
+      notes: "made with care",
+    });
+    expect(b.id).toBe("b5");
+    expect(b.itemId).toBe("marinara");
+    expect(b.prepDate).toBe("2026-05-20");
+    expect(b.expiryDate).toBe("2026-05-27");
+    expect(b.qtyInitial).toBe(5);
+    expect(b.preppedBy).toBe("u1");
+    expect(b.recipeIdUsed).toBe("r1");
+    expect(b.notes).toBe("made with care");
+    expect(b.isEmpty).toBe(false);
+    expect(b.consume(5).isEmpty).toBe(true);
+  });
 });
