@@ -21,5 +21,6 @@ export class Recipe {
   get id() { return this.p.id; } get parentItemId() { return this.p.parentItemId; }
   get version() { return this.p.version; } get isActive() { return this.p.isActive; }
   get yieldQty() { return this.p.yieldQty; } get yieldUnit() { return this.p.yieldUnit; }
+  get createdBy() { return this.p.createdBy; }
   get components(): readonly RecipeComponent[] { return this.p.components; }
 }
