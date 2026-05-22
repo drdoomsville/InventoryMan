@@ -14,7 +14,12 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: "node",
       include: ["tests/integration/**/*.test.ts"],
+      // All files share one local Supabase, and each file's beforeAll calls
+      // `supabase db reset`. Parallel workers all try to reset the same
+      // container at once and the Docker daemon refuses concurrent removes.
+      // Disable file parallelism to force one file at a time.
       pool: "forks",
+      fileParallelism: false,
       sequence: { concurrent: false },
       hookTimeout: 60000,
       testTimeout: 30000,
