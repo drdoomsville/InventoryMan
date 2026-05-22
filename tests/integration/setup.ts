@@ -9,7 +9,7 @@ export const TEST_PASSWORD = "test-password-1234";
 // on slower hosts (notably the GitHub-hosted runner) the GoTrue auth container
 // can still 502 for a few seconds afterwards. Poll its health endpoint until
 // it answers cleanly before letting tests proceed.
-async function waitForAuthReady(timeoutMs = 30000) {
+async function waitForAuthReady(timeoutMs = 90000) {
   const url = `${config.supabaseUrl}/auth/v1/health`;
   const deadline = Date.now() + timeoutMs;
   let lastErr: unknown;

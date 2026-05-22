@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 const KITCHEN_ROUTES = ["/stock", "/expiring", "/log"];
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (KITCHEN_ROUTES.some((p) => path.startsWith(p))) {
     const op = req.cookies.get("active_operator_id");
