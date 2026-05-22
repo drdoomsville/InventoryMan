@@ -12,7 +12,7 @@ CREATE UNIQUE INDEX item_stock_pk ON item_stock(item_id);
 -- Supabase default privileges grant ALL on new matviews to anon/authenticated/
 -- service_role; revoke then grant only what we want.
 REVOKE ALL ON item_stock FROM PUBLIC, anon, authenticated, service_role;
-GRANT SELECT ON item_stock TO authenticated;
+GRANT SELECT ON item_stock TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION refresh_item_stock() RETURNS trigger
   LANGUAGE plpgsql AS $$
