@@ -11,7 +11,7 @@ describe("SupabaseRecipeRepository", () => {
   let itemB: string;
 
   beforeAll(async () => {
-    resetDb();
+    await resetDb();
     const owner = await createTestUser("owner", "Owner");
     ownerId = owner.id;
     const items = new SupabaseItemRepository();

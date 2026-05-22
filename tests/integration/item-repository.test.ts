@@ -5,7 +5,7 @@ import { Item } from "@/domain/item/item";
 
 describe("SupabaseItemRepository", () => {
   beforeAll(async () => {
-    resetDb();
+    await resetDb();
     await createTestUser("owner", "Owner");
   });
 

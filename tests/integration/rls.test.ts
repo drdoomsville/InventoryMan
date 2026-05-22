@@ -11,7 +11,7 @@ describe("RLS per-role permission matrix", () => {
   let sauceId: string;
 
   beforeAll(async () => {
-    resetDb();
+    await resetDb();
     owner = await createTestUser("owner", "Owner");
     lead = await createTestUser("lead", "Lead");
     staff = await createTestUser("staff", "Staff");

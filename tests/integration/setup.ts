@@ -5,8 +5,30 @@ import { config } from "@/infra/config";
 
 export const TEST_PASSWORD = "test-password-1234";
 
-export function resetDb() {
+// `supabase db reset` returns once it has issued the container restart, but
+// on slower hosts (notably the GitHub-hosted runner) the GoTrue auth container
+// can still 502 for a few seconds afterwards. Poll its health endpoint until
+// it answers cleanly before letting tests proceed.
+async function waitForAuthReady(timeoutMs = 30000) {
+  const url = `${config.supabaseUrl}/auth/v1/health`;
+  const deadline = Date.now() + timeoutMs;
+  let lastErr: unknown;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return;
+      lastErr = new Error(`auth /health returned ${res.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Auth never became ready: ${lastErr}`);
+}
+
+export async function resetDb() {
   execSync("npx supabase db reset --yes", { stdio: "inherit" });
+  await waitForAuthReady();
 }
 
 export async function createTestUser(role: "owner" | "lead" | "staff", fullName: string) {

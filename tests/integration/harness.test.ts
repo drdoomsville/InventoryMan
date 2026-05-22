@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { resetDb, createTestUser } from "./setup";
 
 describe("integration harness", () => {
-  beforeAll(() => {
-    resetDb();
+  beforeAll(async () => {
+    await resetDb();
   });
 
   it("createTestUser inserts an auth user and a profile row", async () => {

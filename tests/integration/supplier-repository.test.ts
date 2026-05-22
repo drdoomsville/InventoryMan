@@ -5,7 +5,7 @@ import { Supplier } from "@/domain/supplier/supplier";
 
 describe("SupabaseSupplierRepository", () => {
   beforeAll(async () => {
-    resetDb();
+    await resetDb();
     await createTestUser("owner", "Owner");
   });
 

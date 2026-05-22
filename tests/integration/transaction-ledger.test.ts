@@ -10,7 +10,7 @@ describe("SupabaseTransactionLedger", () => {
   let itemId: string;
 
   beforeAll(async () => {
-    resetDb();
+    await resetDb();
     const lead = await createTestUser("lead", "Lead Cook");
     leadId = lead.id;
     const items = new SupabaseItemRepository();
