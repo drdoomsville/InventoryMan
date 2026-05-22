@@ -26,5 +26,7 @@ export class Transaction {
   get batchId() { return this.p.batchId; } get unitCostCents() { return this.p.unitCostCents; }
   get supplierId() { return this.p.supplierId; } get referenceTxnId() { return this.p.referenceTxnId; }
   get reasonCode() { return this.p.reasonCode; }
+  get notes() { return this.p.notes; }
+  get performedBy() { return this.p.performedBy; }
   get performedAt() { return this.p.performedAt; }
 }
