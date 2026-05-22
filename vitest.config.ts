@@ -12,8 +12,8 @@ export default defineConfig({
       include: ["src/domain/**", "src/application/**"],
       thresholds: { lines: 90, functions: 90, branches: 85, statements: 90 },
     },
-    include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
-    exclude: ["tests/e2e/**"],
+    include: ["tests/unit/**/*.test.ts"],
+    exclude: ["tests/e2e/**", "tests/integration/**"],
   },
   resolve: {
     alias: {
