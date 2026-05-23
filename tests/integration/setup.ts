@@ -1,34 +1,25 @@
-import { execSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { serviceRoleClient } from "@/infra/supabase/client";
 import { config } from "@/infra/config";
 
 export const TEST_PASSWORD = "test-password-1234";
 
-// `supabase db reset` returns once it has issued the container restart, but
-// on slower hosts (notably the GitHub-hosted runner) the GoTrue auth container
-// can still 502 for a few seconds afterwards. Poll its health endpoint until
-// it answers cleanly before letting tests proceed.
-async function waitForAuthReady(timeoutMs = 180000) {
-  const url = `${config.supabaseUrl}/auth/v1/health`;
-  const deadline = Date.now() + timeoutMs;
-  let lastErr: unknown;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return;
-      lastErr = new Error(`auth /health returned ${res.status}`);
-    } catch (e) {
-      lastErr = e;
-    }
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  throw new Error(`Auth never became ready: ${lastErr}`);
-}
-
+// Clears app rows + auth users. Cheap (~hundreds of ms) compared to a full
+// `supabase db reset` (60+ s and restarts the auth container). The global
+// setup file runs `db reset` exactly once at the start of the run; from then
+// on this is the per-file isolation mechanism.
 export async function resetDb() {
-  execSync("npx supabase db reset --yes", { stdio: "inherit" });
-  await waitForAuthReady();
+  const c = serviceRoleClient();
+
+  const { error: rpcErr } = await c.rpc("reset_app_state");
+  if (rpcErr) throw rpcErr;
+
+  const { data, error } = await c.auth.admin.listUsers();
+  if (error) throw error;
+  for (const u of data.users) {
+    const { error: delErr } = await c.auth.admin.deleteUser(u.id);
+    if (delErr) throw delErr;
+  }
 }
 
 export async function createTestUser(role: "owner" | "lead" | "staff", fullName: string) {

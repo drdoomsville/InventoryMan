@@ -14,16 +14,16 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: "node",
       include: ["tests/integration/**/*.test.ts"],
-      // All files share one local Supabase, and each file's beforeAll calls
-      // `supabase db reset`. Parallel workers all try to reset the same
-      // container at once and the Docker daemon refuses concurrent removes.
-      // Disable file parallelism to force one file at a time.
-      pool: "forks",
+      // globalSetup runs `supabase db reset` once at the start of the run.
+      // From there each test file's beforeAll calls a cheap RPC to wipe app
+      // rows (see tests/integration/setup.ts), avoiding the per-file docker
+      // restart that was causing 502 races in CI. Files still share one
+      // local Supabase, so they must run serially or one file's TRUNCATE
+      // mid-run wipes another's seeded rows.
+      globalSetup: ["./tests/integration/global-setup.ts"],
       fileParallelism: false,
       sequence: { concurrent: false },
-      // `supabase db reset` (60-120s on CI) + waitForAuthReady (up to 180s)
-      // can in theory take ~5 minutes if both are at their worst.
-      hookTimeout: 300000,
+      hookTimeout: 30000,
       testTimeout: 30000,
     },
     resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
