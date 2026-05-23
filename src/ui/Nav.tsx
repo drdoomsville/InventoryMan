@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { activeOperator } from "@/lib/active-operator";
 import type { OperatorRole } from "@/lib/active-operator";
+import { PinSwitcher } from "@/ui/pin-switcher/PinSwitcher";
 
 interface NavLink {
   href: string;
@@ -40,11 +41,8 @@ export async function Nav() {
             </Link>
           ))}
         </div>
-        <div className="ml-auto text-sm text-gray-600">
-          <span className="font-medium text-gray-900">{op.name}</span>
-          <span className="ml-2 px-2 py-0.5 bg-gray-100 rounded uppercase text-xs">
-            {op.role}
-          </span>
+        <div className="ml-auto">
+          <PinSwitcher name={op.name} role={op.role} />
         </div>
       </div>
     </nav>
