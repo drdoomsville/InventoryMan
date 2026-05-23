@@ -11,6 +11,12 @@ export class Recount {
   complete(at: string, signedOffBy: string, notes?: string): Recount {
     return new Recount({ ...this.p, completedAt: at, signedOffBy, notes: notes ?? null });
   }
-  get id() { return this.p.id; } get completedAt() { return this.p.completedAt; }
+  get id() { return this.p.id; }
+  get startedAt() { return this.p.startedAt; }
+  get completedAt() { return this.p.completedAt; }
+  get performedBy() { return this.p.performedBy; }
   get signedOffBy() { return this.p.signedOffBy; }
+  get notes() { return this.p.notes; }
+  get isComplete() { return this.p.completedAt != null; }
+  static restore(p: Required<RecountProps>): Recount { return new Recount(p); }
 }
