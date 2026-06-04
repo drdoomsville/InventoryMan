@@ -9,6 +9,7 @@ export class Recount {
       performedBy: p.performedBy, signedOffBy: null, notes: null });
   }
   complete(at: string, signedOffBy: string, notes?: string): Recount {
+    if (this.isComplete) throw new Error("Recount is already completed");
     return new Recount({ ...this.p, completedAt: at, signedOffBy, notes: notes ?? null });
   }
   get id() { return this.p.id; }

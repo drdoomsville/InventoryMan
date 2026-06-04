@@ -19,8 +19,10 @@ export async function logPurchase(formData: FormData) {
   const notes = String(formData.get("notes") ?? "").trim();
 
   if (!itemId) throw new Error("Item is required");
-  if (qty <= 0) throw new Error("Quantity must be positive");
-  if (unitCostDollars < 0) throw new Error("Unit cost must be non-negative");
+  // Number("abc") is NaN, and NaN <= 0 is false — guard finiteness first so a
+  // non-numeric field can't slip a NaN delta through to the ledger.
+  if (!Number.isFinite(qty) || qty <= 0) throw new Error("Quantity must be a positive number");
+  if (!Number.isFinite(unitCostDollars) || unitCostDollars < 0) throw new Error("Unit cost must be a non-negative number");
 
   const useCase = new LogPurchase(
     new SupabaseItemRepository(),

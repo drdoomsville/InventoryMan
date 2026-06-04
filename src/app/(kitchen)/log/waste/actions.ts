@@ -19,7 +19,7 @@ export async function logWaste(formData: FormData) {
   const notes = String(formData.get("notes") ?? "").trim();
 
   if (!itemId) throw new Error("Item is required");
-  if (qty <= 0) throw new Error("Quantity must be positive");
+  if (!Number.isFinite(qty) || qty <= 0) throw new Error("Quantity must be a positive number");
   if (!reasonCode) throw new Error("Reason is required");
 
   const useCase = new LogWaste(

@@ -19,7 +19,7 @@ export async function logPrep(formData: FormData) {
   const notes = String(formData.get("notes") ?? "").trim();
 
   if (!itemId) throw new Error("Item is required");
-  if (batchSize <= 0) throw new Error("Batch size must be positive");
+  if (!Number.isFinite(batchSize) || batchSize <= 0) throw new Error("Batch size must be a positive number");
 
   const useCase = new PrepBatch(
     new SupabaseItemRepository(),

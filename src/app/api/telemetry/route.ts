@@ -6,7 +6,8 @@ import { activeOperator } from "@/lib/active-operator";
 const EventSchema = z.object({
   event: z.string().min(1).max(64),
   durationMs: z.number().int().min(0).max(600_000).optional(),
-  role: z.enum(["owner", "lead", "staff"]).optional(),
+  // NOTE: role is intentionally NOT accepted from the client — it is derived
+  // server-side from the active operator so telemetry rows can't be spoofed.
 });
 
 export async function POST(req: Request) {
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
   console.log("telemetry", {
     event: parsed.event,
     durationMs: parsed.durationMs,
-    role: parsed.role ?? op.role,
+    role: op.role,
     userId: op.userId,
   });
 
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
   const { error } = await c.from("telemetry_events").insert({
     event: parsed.event,
     duration_ms: parsed.durationMs ?? null,
-    role: parsed.role ?? op.role,
+    role: op.role,
     performed_by: op.userId,
   });
   if (error) {

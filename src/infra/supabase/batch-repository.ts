@@ -36,7 +36,9 @@ export class SupabaseBatchRepository implements BatchRepository {
       .select("*")
       .eq("item_id", itemId)
       .gt("qty_remaining", 0)
-      .order("prep_date", { ascending: true });
+      .order("prep_date", { ascending: true })
+      .order("expiry_date", { ascending: true })
+      .order("id", { ascending: true });
     if (error) throw error;
     return (data as BatchRow[]).map(rowToBatch);
   }

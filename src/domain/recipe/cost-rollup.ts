@@ -4,6 +4,14 @@ export interface RecipeForCost {
 }
 export interface CostResult { perYieldUnitCents: bigint; totalCents: bigint; }
 
+// Round-half-away-from-zero integer division. Plain bigint `/` floors toward
+// zero, which silently undercounts every component contribution and per-unit
+// cost (compounding through nested recipes). Cost-of-goods must round, not truncate.
+const roundDiv = (a: bigint, b: bigint): bigint => {
+  const half = b / 2n;
+  return a >= 0n ? (a + half) / b : (a - half) / b;
+};
+
 export function rollupCost(
   itemId: string,
   recipes: Map<string, RecipeForCost>,
@@ -19,9 +27,13 @@ export function rollupCost(
   let total = 0n;
   for (const c of r.components) {
     const sub = rollupCost(c.childItemId, recipes, rawCostPerUnitCents, visiting);
-    total += sub.perYieldUnitCents * BigInt(Math.round(c.qty * 100)) / 100n;
+    total += roundDiv(sub.perYieldUnitCents * BigInt(Math.round(c.qty * 100)), 100n);
   }
   visiting.delete(itemId);
-  const perUnit = total / BigInt(Math.max(1, Math.round(r.yieldQty)));
+  // Scale yield by 100 instead of Math.round()-ing it to an integer, so a
+  // fractional yield (e.g. 0.5 L) divides correctly rather than collapsing to 1.
+  const yieldScaled = BigInt(Math.round(r.yieldQty * 100));
+  if (yieldScaled <= 0n) throw new Error(`Invalid yieldQty for ${itemId}`);
+  const perUnit = roundDiv(total * 100n, yieldScaled);
   return { perYieldUnitCents: perUnit, totalCents: total };
 }

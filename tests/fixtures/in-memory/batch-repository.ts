@@ -10,6 +10,9 @@ export class InMemoryBatchRepository implements BatchRepository {
   async expiringWithin(days: number) {
     const now = Date.now();
     const cutoff = now + days * 24 * 60 * 60 * 1000;
-    return [...this.batches.values()].filter(b => new Date(b.expiryDate).getTime() <= cutoff);
+    // Match the Supabase adapter contract: only batches with stock remaining.
+    return [...this.batches.values()].filter(
+      b => b.qtyRemaining > 0 && new Date(b.expiryDate).getTime() <= cutoff,
+    );
   }
 }
