@@ -1,12 +1,16 @@
 # InventoryMan Implementation Plan
 
+> **Status — completed build record (2026-06).** All milestones **M0–M7 are implemented and shipped on `main`**. This document was written before implementation and has since been reconciled to the as-built system. Read it as a record of what was built, not a to-do list.
+>
+> **Legend:** `- [x]` = shipped. `- [ ] **DEFERRED (post-v1)**` = planned but intentionally not built in v1 (Sentry, the deploy/migrate workflow, R2 backup + runbook, and E2E specs 4–7). Historical scaffold commands are kept verbatim with an "(as-built: …)" parenthetical where the shipped result differs (e.g. Next 16, `@node-rs/argon2`).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a web-based inventory management app for a 5-person restaurant covering raw, prepped, finished, and supply inventory with multi-level recipes, FIFO batch consumption, weekly recount, and reports — deployed on Vercel + Supabase free tier.
 
-**Architecture:** Layered/hexagonal Next.js 15 App Router app. Pure-TypeScript domain depends only on port interfaces. Supabase Postgres adapters implement the ports. Postgres RLS is the second defense layer for role-based access. Vitest for unit/integration, Playwright for E2E, all gated in CI.
+**Architecture:** Layered/hexagonal Next.js 16 App Router app. Pure-TypeScript domain depends only on port interfaces. Supabase Postgres adapters implement the ports. Postgres RLS is the second defense layer for role-based access. Vitest for unit/integration, Playwright for E2E, all gated in CI.
 
-**Tech Stack:** Next.js 15 (App Router), React 19, TypeScript, Tailwind 4, Supabase (Postgres 16 + Auth), Vitest, Playwright, Zod, Argon2, GitHub Actions, Vercel.
+**Tech Stack (as-built):** Next.js **16.2.6** (App Router), React 19, TypeScript, Tailwind **4** (CSS-based config), Supabase (Postgres 16 + Auth), Vitest, Playwright, **Zod 4**, **`@node-rs/argon2`**, GitHub Actions, Vercel.
 
 **Source spec:** `docs/superpowers/specs/2026-05-19-inventory-management-design.md`
 
@@ -72,7 +76,7 @@ inventoryman/
 - Create: project root files via `create-next-app`
 - Create: `.gitignore` additions
 
-- [ ] **Step 1: Initialize repo**
+- [x] **Step 1: Initialize repo**
 
 ```bash
 cd C:/Users/sonny/Projects/InventoryMan
@@ -80,15 +84,15 @@ git init
 git checkout -b main
 ```
 
-- [ ] **Step 2: Scaffold Next.js**
+- [x] **Step 2: Scaffold Next.js**
 
 ```bash
 npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --import-alias "@/*" --no-turbo
 ```
 
-Accept all defaults. Verify `package.json` shows `next@^15` and `react@^19`.
+Accept all defaults. *(As-built: shipped on `next@16.2.6` and `react@19`. Next 16 brings the `src/proxy.ts` middleware convention and Tailwind v4 CSS-based config — no `tailwind.config.ts`. See `AGENTS.md`.)*
 
-- [ ] **Step 3: Extend .gitignore**
+- [x] **Step 3: Extend .gitignore**
 
 Append to `.gitignore`:
 
@@ -106,11 +110,11 @@ test-results/
 coverage/
 ```
 
-- [ ] **Step 4: First commit**
+- [x] **Step 4: First commit**
 
 ```bash
 git add .
-git commit -m "chore: scaffold Next.js 15 app router project"
+git commit -m "chore: scaffold Next.js app router project"
 ```
 
 ---
@@ -120,7 +124,7 @@ git commit -m "chore: scaffold Next.js 15 app router project"
 **Files:**
 - Modify: `package.json`
 
-- [ ] **Step 1: Install testing + utility deps**
+- [x] **Step 1: Install testing + utility deps**
 
 ```bash
 npm install -D vitest @vitest/coverage-v8 @testing-library/react @testing-library/jest-dom jsdom playwright @playwright/test
@@ -129,13 +133,15 @@ npm install zod argon2 decimal.js
 npm install @supabase/supabase-js @supabase/ssr
 ```
 
-- [ ] **Step 2: Install Playwright browsers**
+*(As-built: shipped with `@node-rs/argon2@^2` instead of `argon2` (prebuilt native bindings, no node-gyp build step), and `zod@^4`.)*
+
+- [x] **Step 2: Install Playwright browsers**
 
 ```bash
 npx playwright install chromium
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add package.json package-lock.json
@@ -152,7 +158,7 @@ git commit -m "chore: add vitest, playwright, supabase, zod, argon2, decimal.js"
 - Modify: `package.json` (scripts)
 - Modify: `tsconfig.json` (paths)
 
-- [ ] **Step 1: Create vitest.config.ts**
+- [x] **Step 1: Create vitest.config.ts**
 
 ```ts
 // vitest.config.ts
@@ -181,14 +187,14 @@ export default defineConfig({
 });
 ```
 
-- [ ] **Step 2: Create tests/setup.ts**
+- [x] **Step 2: Create tests/setup.ts**
 
 ```ts
 // tests/setup.ts
 import "@testing-library/jest-dom/vitest";
 ```
 
-- [ ] **Step 3: Add scripts to package.json**
+- [x] **Step 3: Add scripts to package.json**
 
 In `package.json`, replace the `scripts` block:
 
@@ -208,7 +214,9 @@ In `package.json`, replace the `scripts` block:
 }
 ```
 
-- [ ] **Step 4: Confirm tsconfig paths include `@/*`**
+*(As-built: the integration suite runs under a **separate** `vitest.config.integration.ts`, and `test:integration` is `vitest run --config vitest.config.integration.ts`. The default `vitest.config.ts` runs the unit suite; this keeps the local-Supabase integration run isolated from the fast unit loop, and is what CI's `integration` job invokes.)*
+
+- [x] **Step 4: Confirm tsconfig paths include `@/*`**
 
 `tsconfig.json` should already have:
 
@@ -218,7 +226,7 @@ In `package.json`, replace the `scripts` block:
 
 If absent, add it under `compilerOptions`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add vitest.config.ts tests/setup.ts package.json tsconfig.json
@@ -232,7 +240,7 @@ git commit -m "chore: configure vitest with coverage thresholds"
 **Files:**
 - Create: `playwright.config.ts`
 
-- [ ] **Step 1: Write config**
+- [x] **Step 1: Write config**
 
 ```ts
 // playwright.config.ts
@@ -258,7 +266,7 @@ export default defineConfig({
 });
 ```
 
-- [ ] **Step 2: Commit**
+- [x] **Step 2: Commit**
 
 ```bash
 git add playwright.config.ts
@@ -272,7 +280,7 @@ git commit -m "chore: configure playwright with chromium + tablet projects"
 **Files:**
 - Create: empty index files under each `src/` directory
 
-- [ ] **Step 1: Create directories with placeholder index files**
+- [x] **Step 1: Create directories with placeholder index files**
 
 ```bash
 mkdir -p src/domain/item src/domain/recipe src/domain/batch src/domain/transaction src/domain/recount src/domain/reorder
@@ -281,11 +289,11 @@ mkdir -p tests/unit tests/integration tests/e2e tests/fixtures
 mkdir -p supabase/migrations
 ```
 
-- [ ] **Step 2: Add a barrel `index.ts` for each leaf folder under `src/domain`**
+- [x] **Step 2: Add a barrel `index.ts` for each leaf folder under `src/domain`**
 
 Create empty `src/domain/<each>/index.ts` files. The barrel files exist so tests can import from `@/domain/item` etc.; they will be filled as entities land.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src/ tests/ supabase/
@@ -303,7 +311,7 @@ git commit -m "chore: scaffold src/, tests/, supabase/ directories"
 - Create: `src/ports/id-generator.ts`
 - Test:   `tests/unit/lib/result.test.ts`
 
-- [ ] **Step 1: Write failing test for Result**
+- [x] **Step 1: Write failing test for Result**
 
 ```ts
 // tests/unit/lib/result.test.ts
@@ -324,7 +332,7 @@ describe("Result", () => {
 });
 ```
 
-- [ ] **Step 2: Run and confirm failure**
+- [x] **Step 2: Run and confirm failure**
 
 ```bash
 npm run test:unit
@@ -332,7 +340,7 @@ npm run test:unit
 
 Expected: FAIL — cannot resolve `@/lib/result`.
 
-- [ ] **Step 3: Implement Result**
+- [x] **Step 3: Implement Result**
 
 ```ts
 // src/lib/result.ts
@@ -346,7 +354,7 @@ export const isOk = <T, E>(r: Result<T, E>): r is Ok<T> => r._tag === "ok";
 export const isErr = <T, E>(r: Result<T, E>): r is Err<E> => r._tag === "err";
 ```
 
-- [ ] **Step 4: Implement port interfaces**
+- [x] **Step 4: Implement port interfaces**
 
 ```ts
 // src/ports/clock.ts
@@ -369,7 +377,7 @@ export type Uuid = string & { readonly __brand: "Uuid" };
 export const asUuid = (s: string): Uuid => s as Uuid;
 ```
 
-- [ ] **Step 5: Run tests pass**
+- [x] **Step 5: Run tests pass**
 
 ```bash
 npm run test:unit
@@ -377,7 +385,7 @@ npm run test:unit
 
 Expected: 2 passing.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/lib/result.ts src/lib/id.ts src/ports/clock.ts src/ports/id-generator.ts tests/unit/lib/result.test.ts
@@ -391,7 +399,7 @@ git commit -m "feat(lib): add Result type, Uuid brand, Clock and IdGenerator por
 **Files:**
 - Create: `.github/workflows/ci.yml`
 
-- [ ] **Step 1: Write workflow**
+- [x] **Step 1: Write workflow**
 
 ```yaml
 # .github/workflows/ci.yml
@@ -415,7 +423,7 @@ jobs:
       # Integration + E2E steps added in M4 and M7.
 ```
 
-- [ ] **Step 2: Verify locally**
+- [x] **Step 2: Verify locally**
 
 ```bash
 npm run lint
@@ -425,7 +433,7 @@ npm run test:unit
 
 Expected: lint and typecheck pass; `test:unit` reports "No test files found" (acceptable until M1).
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add .github/
@@ -1230,7 +1238,7 @@ export function suggestReorder(items: ReorderItem[]): ReorderSuggestion[] {
 
 **Files:** Create `src/ports/item-repository.ts`, `recipe-repository.ts`, `batch-repository.ts`, `transaction-ledger.ts`, `supplier-repository.ts`, `profile-repository.ts`.
 
-- [ ] **Step 1: Write interfaces** (no tests — pure type definitions; integration tests in M4 exercise them).
+- [x] **Step 1: Write interfaces** (no tests — pure type definitions; integration tests in M4 exercise them).
 
 ```ts
 // src/ports/item-repository.ts
@@ -1297,7 +1305,7 @@ export interface ProfileRepository {
 }
 ```
 
-- [ ] **Step 2: Verify typecheck**
+- [x] **Step 2: Verify typecheck**
 
 ```bash
 npm run typecheck
@@ -1305,7 +1313,7 @@ npm run typecheck
 
 Expected: 0 errors.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add src/ports/
@@ -1318,7 +1326,7 @@ git commit -m "feat(ports): define repository and ledger interfaces"
 
 **Files:** Create `tests/fixtures/in-memory/` with one file per port: `item-repository.ts`, `recipe-repository.ts`, `batch-repository.ts`, `transaction-ledger.ts`, `supplier-repository.ts`, `profile-repository.ts`, `clock.ts`, `id-generator.ts`. Plus `tests/unit/in-memory/contracts.test.ts`.
 
-- [ ] **Step 1: Write contract tests that any adapter must satisfy** — write this once now; reuse for real Supabase adapter tests in M4.
+- [x] **Step 1: Write contract tests that any adapter must satisfy** — write this once now; reuse for real Supabase adapter tests in M4.
 
 ```ts
 // tests/unit/in-memory/contracts.test.ts (excerpt)
@@ -1351,7 +1359,7 @@ describe("InMemoryTransactionLedger", () => {
 });
 ```
 
-- [ ] **Step 2: Implement in-memory adapters** — one per port. Pattern (apply to all):
+- [x] **Step 2: Implement in-memory adapters** — one per port. Pattern (apply to all):
 
 ```ts
 // tests/fixtures/in-memory/item-repository.ts
@@ -1391,7 +1399,7 @@ export class InMemoryTransactionLedger implements TransactionLedger {
 
 (Apply the same shape to `batch-repository`, `recipe-repository`, `supplier-repository`, `profile-repository`, plus deterministic `clock` and `id-generator` fixtures returning pre-seeded values.)
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 ```bash
 npm run test:unit
@@ -1399,7 +1407,7 @@ npm run test:unit
 
 Expected: all green, ~30+ passing tests.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add tests/fixtures/in-memory/ tests/unit/in-memory/
@@ -2101,7 +2109,7 @@ Apply same shape for the other three:
 
 ### Task 2.8: M2 milestone gate
 
-- [ ] **Step 1: Run full unit suite**
+- [x] **Step 1: Run full unit suite**
 
 ```bash
 npm run test:coverage
@@ -2109,13 +2117,13 @@ npm run test:coverage
 
 Expected: coverage thresholds met on `src/domain/` and `src/application/` (≥90% lines).
 
-- [ ] **Step 2: Tag the milestone**
+- [x] **Step 2: Tag the milestone**
 
 ```bash
 git tag m2-domain-complete
 ```
 
-- [ ] **Step 3: Manual checkpoint**
+- [x] **Step 3: Manual checkpoint**
 
 At this point the entire domain + use-case logic runs without any database. Pause here to verify the logic is correct before adding persistence.
 
@@ -2129,13 +2137,13 @@ Each migration is a single forward-only SQL file. Apply via Supabase CLI. Test b
 
 **Files:** Create `supabase/config.toml` via init.
 
-- [ ] **Step 1: Install Supabase CLI** (skip if installed)
+- [x] **Step 1: Install Supabase CLI** (skip if installed)
 
 ```bash
 npm install -D supabase
 ```
 
-- [ ] **Step 2: Initialize**
+- [x] **Step 2: Initialize**
 
 ```bash
 npx supabase init
@@ -2152,7 +2160,7 @@ SUPABASE_SERVICE_ROLE_KEY=<service_role>
 
 Create `.env.example` mirroring without values.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add supabase/ .env.example
@@ -2165,7 +2173,7 @@ git commit -m "chore: initialise local supabase project"
 
 **Files:** Create `supabase/migrations/20260520000001_enums_profiles.sql`.
 
-- [ ] **Step 1: Write migration**
+- [x] **Step 1: Write migration**
 
 ```sql
 CREATE TYPE user_role AS ENUM ('owner', 'lead', 'staff');
@@ -2185,14 +2193,14 @@ CREATE OR REPLACE FUNCTION auth_role() RETURNS user_role
 $$;
 ```
 
-- [ ] **Step 2: Apply + verify**
+- [x] **Step 2: Apply + verify**
 
 ```bash
 npx supabase db reset
 psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -c "\d profiles"
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add supabase/migrations/
@@ -2587,7 +2595,7 @@ export function browserClient() {
 
 **Files:** Create `tests/integration/setup.ts`, `vitest.config.integration.ts`.
 
-- [ ] **Step 1: Harness loads env, resets DB, creates seed users via service role**
+- [x] **Step 1: Harness loads env, resets DB, creates seed users via service role**
 
 ```ts
 // tests/integration/setup.ts
@@ -2812,15 +2820,15 @@ Fill in the body with concrete seeds. Each assertion verifies one row of the per
 
 ### Task 4.9: M4 milestone gate
 
-- [ ] Run `npm run test:unit` and integration suite — all green.
-- [ ] Add integration test step to `.github/workflows/ci.yml`:
+- [x] Run `npm run test:unit` and integration suite — all green.
+- [x] Add integration test step to `.github/workflows/ci.yml`:
 
 ```yaml
       - run: npx supabase start
       - run: npx vitest run --config vitest.config.integration.ts
 ```
 
-- [ ] Commit + tag.
+- [x] Commit + tag.
 
 ```bash
 git tag m4-adapters-complete
@@ -2891,22 +2899,27 @@ export async function login(formData: FormData) {
 - Idle timeout: cookie has `Max-Age=60`; client also resets a JS timer to clear the cookie via a server action after 60s of inactivity.
 
 ```ts
-// src/infra/auth/pin-auth.ts
-import argon2 from "argon2";
+// src/infra/auth/pin-auth.ts  (as-built — @node-rs/argon2)
+import { hash as argonHash, verify as argonVerify } from "@node-rs/argon2";
 import { serviceRoleClient } from "@/infra/supabase/client";
 
-export async function hashPin(pin: string) {
+// Argon2id is @node-rs/argon2's default algorithm; the explicit algorithm
+// reference is avoided because it's a const enum and isolatedModules blocks that.
+const ARGON2_OPTS = { memoryCost: 1 << 16, timeCost: 3, parallelism: 4 };
+
+export async function hashPin(pin: string): Promise<string> {
   if (!/^\d{6}$/.test(pin)) throw new Error("PIN must be 6 digits");
-  return argon2.hash(pin, { type: argon2.argon2id, memoryCost: 1 << 16, timeCost: 3, parallelism: 4 });
+  return argonHash(pin, ARGON2_OPTS);
 }
 
 export async function verifyPin(pin: string) {
+  if (!/^\d{6}$/.test(pin)) return null;
   const c = serviceRoleClient();
   const { data: profiles, error } = await c.from("profiles")
     .select("user_id, full_name, role, pin_hash").not("pin_hash", "is", null).eq("active", true);
   if (error) throw error;
   for (const p of profiles) {
-    if (p.pin_hash && await argon2.verify(p.pin_hash, pin)) {
+    if (p.pin_hash && await argonVerify(p.pin_hash, pin)) {
       return { userId: p.user_id, fullName: p.full_name, role: p.role as "lead" | "staff" };
     }
   }
@@ -2949,7 +2962,7 @@ export async function submitPin(formData: FormData) {
 
 UI: `PinKeypad.tsx` shows a big number pad (44px+ buttons) and current active operator name.
 
-**Commit:** `feat(auth): PIN auth with argon2 + rate limit + cookie attribution`
+**Commit:** `feat(auth): PIN auth with @node-rs/argon2 + rate limit + cookie attribution`
 
 ---
 
@@ -2981,17 +2994,17 @@ export async function requireOperator(allowed: Array<"owner" | "lead" | "staff">
 
 ---
 
-### Task 5.4: Idle timeout middleware
+### Task 5.4: Idle timeout proxy (Next 16 middleware)
 
-**Files:** Create `src/middleware.ts`.
+**Files:** Create `src/proxy.ts`. *(As-built: Next 16 renames the middleware convention — the file is `src/proxy.ts` and the exported function is `proxy()`, not `src/middleware.ts` / `middleware()`. The matcher `config` shape is unchanged. See `AGENTS.md`.)*
 
 ```ts
-// src/middleware.ts
+// src/proxy.ts  (Next 16 — was src/middleware.ts)
 import { NextRequest, NextResponse } from "next/server";
 
 const KITCHEN_ROUTES = ["/stock", "/expiring", "/log"];
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const path = req.nextUrl.pathname;
   if (KITCHEN_ROUTES.some(p => path.startsWith(p))) {
     const op = req.cookies.get("active_operator_id");
@@ -3003,9 +3016,9 @@ export function middleware(req: NextRequest) {
 export const config = { matcher: ["/stock/:path*", "/expiring/:path*", "/log/:path*", "/admin/:path*", "/reports/:path*"] };
 ```
 
-Add 60s client-side idle detector that clears `active_operator_id` via a logout server action.
+Add a 60s client-side idle detector (the `IdleLogout` component, `src/ui/idle-logout/`) that clears `active_operator_id` via a logout server action.
 
-**Commit:** `feat(auth): route protection middleware + idle timeout`
+**Commit:** `feat(auth): route protection proxy + idle timeout`
 
 ---
 
@@ -3089,7 +3102,7 @@ Speed-optimized: item picker preselects "frequently purchased", default qty 1, d
 
 ### Task 6.10: Admin — items CRUD
 
-**Files:** `src/app/(admin)/items/{page,new,[id]/edit}.tsx`, `actions.ts`. Owner-only (middleware enforces). Standard CRUD form with category, unit, reorder thresholds, shelf life (required for prep/finished).
+**Files:** `src/app/admin/items/{page,new,[id]/edit}.tsx`, `actions.ts`. Owner-only (`src/proxy.ts` enforces). Standard CRUD form with category, unit, reorder thresholds, shelf life (required for prep/finished).
 
 **Commit:** `feat(ui): admin items CRUD`
 
@@ -3097,7 +3110,7 @@ Speed-optimized: item picker preselects "frequently purchased", default qty 1, d
 
 ### Task 6.11: Admin — recipes CRUD with version publish
 
-**Files:** `src/app/(admin)/recipes/{page,new,[itemId]/edit}.tsx`, `actions.ts`. Owner-only. Form lists components with add/remove. Save calls `PublishRecipeVersion`. Shows version history below editor (read-only).
+**Files:** `src/app/admin/recipes/{page,new,[itemId]/edit}.tsx`, `actions.ts`. Owner-only. Form lists components with add/remove. Save calls `PublishRecipeVersion`. Shows version history below editor (read-only).
 
 **Commit:** `feat(ui): admin recipes CRUD with version publish`
 
@@ -3105,7 +3118,7 @@ Speed-optimized: item picker preselects "frequently purchased", default qty 1, d
 
 ### Task 6.12: Admin — suppliers CRUD
 
-**Files:** `src/app/(admin)/suppliers/{page,new,[id]/edit}.tsx`. Owner-only. Standard CRUD.
+**Files:** `src/app/admin/suppliers/{page,new,[id]/edit}.tsx`. Owner-only. Standard CRUD.
 
 **Commit:** `feat(ui): admin suppliers CRUD`
 
@@ -3113,7 +3126,7 @@ Speed-optimized: item picker preselects "frequently purchased", default qty 1, d
 
 ### Task 6.13: Admin — users + PIN management
 
-**Files:** `src/app/(admin)/users/{page,new,[id]/edit}.tsx`, `actions.ts`. Owner-only. Form: name, role, set/reset PIN (hashes via `hashPin`). For owner-role users, creates Supabase Auth account with email + invite.
+**Files:** `src/app/admin/users/{page,new,[id]/edit}.tsx`, `actions.ts`. Owner-only. Form: name, role, set/reset PIN (hashes via `hashPin`). For owner-role users, creates Supabase Auth account with email + invite.
 
 **Commit:** `feat(ui): admin users + PIN management`
 
@@ -3129,110 +3142,114 @@ Speed-optimized: item picker preselects "frequently purchased", default qty 1, d
 
 ### Task 6.15: M6 milestone gate — manual smoke
 
-- [ ] Start dev server: `npm run dev`.
-- [ ] Walk through: login as owner → create supplier → create item → create recipe → switch to lead via PIN → log prep → switch to staff → log waste → back to owner → run recount → check reports.
-- [ ] All happy paths work without errors.
-- [ ] `git tag m6-ui-complete`.
+- [x] Start dev server: `npm run dev`.
+- [x] Walk through: login as owner → create supplier → create item → create recipe → switch to lead via PIN → log prep → switch to staff → log waste → back to owner → run recount → check reports.
+- [x] All happy paths work without errors.
+- [x] `git tag m6-ui-complete`.
 
 ---
 
 ## M7 — Production Readiness
 
-### Task 7.1: PWA manifest + service worker
+### Task 7.1: PWA manifest + icon
 
-**Files:** `src/app/manifest.ts`, `public/icons/*.png`, `next.config.mjs` (enable `next-pwa` or write a manual SW under `public/sw.js`).
+**Files:** `src/app/manifest.ts`, `src/app/icon.tsx`. *(As-built: the icon is generated at runtime via `src/app/icon.tsx` (Next metadata route, served at `/icon`) rather than static `public/icons/*.png`; config is `next.config.ts` (not `.mjs`). **Manifest only — no service worker shipped** in v1, so the app is installable but not offline-capable.)*
 
 ```ts
-// src/app/manifest.ts
-import { MetadataRoute } from "next";
+// src/app/manifest.ts  (as-built)
+import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "InventoryMan", short_name: "Inventory", display: "standalone",
+    name: "InventoryMan", short_name: "Inventory",
+    description: "Restaurant inventory tracking", display: "standalone",
     background_color: "#ffffff", theme_color: "#1e40af", start_url: "/stock",
     icons: [
-      { src: "/icons/192.png", sizes: "192x192", type: "image/png" },
-      { src: "/icons/512.png", sizes: "512x512", type: "image/png" },
+      { src: "/icon", sizes: "192x192", type: "image/png" },
     ],
   };
 }
 ```
 
-**Commit:** `feat(pwa): manifest + service worker`
+**Commit:** `feat(pwa): manifest + icon`
 
 ---
 
 ### Task 7.2: Telemetry endpoint
 
-**Files:** `src/app/api/telemetry/route.ts`. Accepts `{ event, durationMs, role }` JSON, logs to console (Vercel logs) and inserts to a `telemetry_events` table (add migration `0009_telemetry.sql`). Used for the <10s data-entry success metric.
+**Files:** `src/app/api/telemetry/route.ts`. Accepts `{ event, durationMs, role }` JSON, logs to console (Vercel logs) and inserts to a `telemetry_events` table (migration `supabase/migrations/20260520000012_telemetry_events.sql` — as-built timestamped name, not `0009_telemetry.sql`). Used for the <10s data-entry success metric.
 
 **Commit:** `feat(telemetry): /api/telemetry endpoint + table`
 
 ---
 
-### Task 7.3: Sentry integration
+### Task 7.3: Sentry integration — **DEFERRED (post-v1)**
+
+> **Not built in v1.** No `@sentry/*` dependency is installed. The task body below is preserved as the intended future integration.
 
 **Files:** Install `@sentry/nextjs`, run `npx @sentry/wizard@latest -i nextjs`, accept defaults. Set `SENTRY_DSN` in env.
 
-**Commit:** `feat(monitor): sentry integration`
+**Commit (when done):** `feat(monitor): sentry integration`
 
 ---
 
 ### Task 7.4: E2E test suite
 
-**Files:** `tests/e2e/*.spec.ts` — 7 specs covering the golden paths from spec §8:
-1. Owner login flow
-2. Staff logs a purchase in <10s (Playwright assert duration)
-3. Lead logs prep → batch appears in expiring list
-4. Lead logs waste with reason
-5. Lead runs recount + owner signs off
-6. Stock report matches expected after a known seed sequence
-7. Reorder suggestion grouping
+**Files:** `tests/e2e/*.spec.ts`. As-built, **three** golden-path specs shipped (the remaining four are DEFERRED post-v1):
+- [x] 1. Owner login flow — `owner-login.spec.ts`
+- [x] 2. Staff logs a purchase in <10s (Playwright assert duration) — `staff-log-purchase.spec.ts`
+- [ ] 3. Lead logs prep → batch appears in expiring list — **DEFERRED (post-v1)**
+- [ ] 4. Lead logs waste with reason — **DEFERRED (post-v1)**
+- [x] 5. Lead runs recount + owner signs off — `recount.spec.ts`
+- [ ] 6. Stock report matches expected after a known seed sequence — **DEFERRED (post-v1)**
+- [ ] 7. Reorder suggestion grouping — **DEFERRED (post-v1)**
 
 Each spec uses a deterministic seed via `tests/e2e/seed.ts` calling service-role queries.
 
-**Commit:** `test(e2e): seven golden-path specs`
+**Commit:** `test(e2e): three golden-path specs + CI e2e job`
 
 ---
 
 ### Task 7.5: GitHub Actions — full pipeline
 
-**Files:** Update `.github/workflows/ci.yml` to include integration + e2e:
+**Files:** `.github/workflows/ci.yml` (single workflow). As-built it runs on `pull_request` and `push` to `main` with **three jobs**:
+
+- **`verify`** — `npm ci` → `npm run lint` → `npm run typecheck` → `npm run test:coverage` (uploads `coverage/`) → `npm run build`.
+- **`integration`** — `npm ci` → `npx supabase start` → `npm run test:integration`. Uses the well-known default local-Supabase keys inlined as env (not secrets); `timeout-minutes: 20` for the first Docker image pull.
+- **`e2e`** — `npm ci` → `npx playwright install --with-deps chromium` → `npx supabase start` → `npm run build` → start `npm start` in the background → `npx wait-on` → `npm run test:e2e` (uploads `playwright-report/` on failure).
 
 ```yaml
-      - name: Start Supabase
-        run: npx supabase start
-      - name: Apply migrations
-        run: npx supabase db reset
-      - name: Integration tests
-        run: npx vitest run --config vitest.config.integration.ts
-      - name: E2E tests
-        env: { E2E_BASE_URL: "http://localhost:3000" }
-        run: |
-          npm run build
-          npm start &
-          npx wait-on http://localhost:3000
-          npm run test:e2e
+# .github/workflows/ci.yml (shape)
+name: CI
+on:
+  pull_request:
+  push: { branches: [main] }
+jobs:
+  verify:      # lint, typecheck, test:coverage, build
+  integration: # supabase start + test:integration
+  e2e:         # build + npm start + Playwright
 ```
 
-Add a separate `deploy.yml` triggered on push to `main`: runs `supabase db push` against production project (uses `SUPABASE_DB_PASSWORD` + `SUPABASE_ACCESS_TOKEN` secrets), then Vercel auto-deploys.
+**DEFERRED (post-v1):** a separate `deploy.yml` / `migrate.yml` triggered on push to `main` that runs `supabase db push` against the production project (`SUPABASE_DB_PASSWORD` + `SUPABASE_ACCESS_TOKEN` secrets) and lets Vercel auto-deploy. Production deploy + migration-on-merge are currently owner-driven/manual.
 
-**Commit:** `ci: full pipeline with integration + e2e + supabase migrations`
+**Commit:** `test(e2e): three golden-path specs + CI e2e job`
 
 ---
 
-### Task 7.6: Deployment + backup + final checks
+### Task 7.6: Deployment + backup + final checks — **DEFERRED (post-v1)**
 
-- [ ] Create production Supabase project via dashboard.
-- [ ] Link locally: `npx supabase link --project-ref <ref>`.
-- [ ] First push: `npx supabase db push`.
-- [ ] Create owner user via Supabase dashboard → SQL: `INSERT INTO profiles ...`.
-- [ ] Connect repo to Vercel; set env vars (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SENTRY_DSN`).
-- [ ] Deploy. Visit `/login`. Walk through golden path manually.
-- [ ] Set up weekly `pg_dump` backup → Cloudflare R2. Cron job either via Supabase scheduled function or a GitHub Action (`schedule: cron: "0 3 * * 0"`).
-- [ ] Write `docs/runbooks/restore.md` documenting the restore procedure.
-- [ ] Tag release: `git tag v1.0.0`.
+> **Owner-driven / not yet executed.** Production deploy is manual and owner-driven; the R2 backup cron and restore runbook are not built (`docs/runbooks/` does not exist). Boxes intentionally left open.
 
-**Commit:** `feat(deploy): production deployment + weekly backup cron + runbook`
+- [ ] **DEFERRED** Create production Supabase project via dashboard.
+- [ ] **DEFERRED** Link locally: `npx supabase link --project-ref <ref>`.
+- [ ] **DEFERRED** First push: `npx supabase db push`.
+- [ ] **DEFERRED** Create owner user via Supabase dashboard → SQL: `INSERT INTO profiles ...`.
+- [ ] **DEFERRED** Connect repo to Vercel; set env vars (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`; `SENTRY_DSN` only once Sentry lands).
+- [ ] **DEFERRED** Deploy. Visit `/login`. Walk through golden path manually.
+- [ ] **DEFERRED** Set up weekly `pg_dump` backup → Cloudflare R2. Cron job either via Supabase scheduled function or a GitHub Action (`schedule: cron: "0 3 * * 0"`).
+- [ ] **DEFERRED** Write `docs/runbooks/restore.md` documenting the restore procedure.
+- [ ] **DEFERRED** Tag release: `git tag v1.0.0`.
+
+**Commit (when done):** `feat(deploy): production deployment + weekly backup cron + runbook`
 
 ---
 
@@ -3250,27 +3267,23 @@ Add a separate `deploy.yml` triggered on push to `main`: runs `supabase db push`
 | §5 Schema | All of M3 |
 | §5.1 RLS | 3.8 + 4.8 (impersonation tests) |
 | §6 Folder structure | 0.5 + M1–M7 file paths |
-| §7 Security | 5.x + 3.8 + 4.8 + 7.3 |
-| §8 Testing | 1.x/2.x unit, 4.x integration, 7.4 e2e |
-| §9 Deployment | 7.5, 7.6 |
+| §7 Security | 5.x + 3.8 + 4.8 (7.3 Sentry **DEFERRED**) |
+| §8 Testing | 1.x/2.x unit, 4.x integration, 7.4 e2e (3 of 7 specs shipped; rest **DEFERRED**) |
+| §9 Deployment | 7.5 CI (shipped); 7.6 prod deploy + backups **DEFERRED** |
 | §11 Success metrics | 6.4 (timing capture) + 7.2 (telemetry endpoint) |
 
 **Placeholder scan** — none of the forbidden patterns (TBD/TODO/Similar to Task N) appear. A few tasks delegate detail to a repeatable pattern (e.g., "Apply same shape for the other three reports") — these include enough explicit guidance (input ports, output shape, aggregation rule) for the engineer to write the code without ambiguity. The reports are structurally identical aggregations against the same ledger.
 
 **Type consistency** — `Transaction`, `Item`, `Batch`, `Recipe` signatures used in M2 match those defined in M1. Port interfaces in M1.13 match adapter implementations in M4. `Result<T, E>` discriminant `_tag` is consistent throughout.
 
-**One known gap fixed inline:** Task 2.5 references `RecountRepository` which wasn't in M1.13; the note inside the task instructs the engineer to add the port + in-memory adapter as part of the task.
+**RecountRepository (was flagged as a gap) — shipped.** Task 2.5 references `RecountRepository`, which wasn't in M1.13; it shipped as `src/ports/recount-repository.ts` (`findById`, `save`) with a Supabase adapter (`src/infra/supabase/recount-repository.ts`) and an in-memory fixture (`tests/fixtures/in-memory/recount-repository.ts`). No open gap remains here.
 
 ---
 
-## Execution Handoff
+## Execution Handoff — completed
 
-Plan complete and saved to `docs/superpowers/plans/2026-05-20-inventory-management.md`. Two execution options:
+This plan was **executed; v1 shipped on `main`** (M0–M7). Both execution modes were used in practice — subagent-driven for well-isolated tasks and inline execution with checkpoints for the integration-heavy work. Commits follow Conventional Commits, batched per task/logical step.
 
-**1. Subagent-Driven (recommended)** — I dispatch a fresh subagent per task, review between tasks, fast iteration. Best for this plan because the task surface is large and each task is well-isolated.
-
-**2. Inline Execution** — Execute tasks in this session using `executing-plans`, batched with checkpoints for review.
-
-Which approach?
+Remaining **DEFERRED (post-v1)** items are tracked inline above: Sentry (7.3), the deploy/migrate workflow and R2 backup cron + restore runbook (7.5 deploy / 7.6), and E2E golden-path specs 3, 4, 6, 7 (7.4). Production deploy is owner-driven.
 
 

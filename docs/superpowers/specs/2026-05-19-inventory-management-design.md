@@ -1,7 +1,7 @@
 # Inventory Management — Design Spec
 
 **Date:** 2026-05-19
-**Status:** Approved by stakeholder, ready for implementation planning
+**Status:** Implemented — shipped on main; this doc reflects the as-built system as of 2026-06.
 **Project:** InventoryMan — web-based inventory app for a 5-person restaurant
 
 ---
@@ -45,7 +45,7 @@ Three roles. Permissions enforced in both application logic and Postgres Row-Lev
 
 **Authentication model**
 - **Owner**: Supabase Auth email + password.
-- **Lead / Staff**: 6-digit PIN auth on the shared kitchen tablet. A long-lived device session is held by Supabase Auth; the active PIN selects the `performed_by` user for attribution. PIN hashes use Argon2id and are stored in `profiles.pin_hash`. PIN entry timeout: 60 seconds of inactivity returns to the PIN picker (configurable by Owner).
+- **Lead / Staff**: 6-digit PIN auth on the shared kitchen tablet. A long-lived device session is held by Supabase Auth; the active PIN selects the `performed_by` user for attribution. PIN hashes use Argon2id (provided by **`@node-rs/argon2`** — `hash`/`verify` with `ARGON2_OPTS`, see `src/infra/auth/pin-auth.ts`) and are stored in `profiles.pin_hash`. As-built, the active operator is carried in `active_operator_id` / `active_operator_role` / `active_operator_name` cookies; PIN idle handling is via the cookie `maxAge` + the `IdleLogout` client component (`src/ui/idle-logout/`) + a `src/proxy.ts` redirect to `/pin` when the cookie is absent.
 
 ---
 
@@ -132,6 +132,14 @@ Layered, hexagonal-ish. Dependencies point inward; the domain has zero framework
 - **LSP** — in-memory and Supabase adapters are substitutable via the port interface; integration tests assert behavioral equivalence.
 - **ISP** — narrow ports (`Clock` is a single method; not bundled into a "Services" god-interface).
 - **DIP** — use cases depend on port interfaces, not on Supabase clients.
+
+### As-built deviations (Next.js 16)
+
+The shipped app runs on **Next.js 16.2.6** (the spec was drafted against 15). Three framework-driven changes are worth calling out so the rest of this document reads correctly:
+
+- **Middleware → proxy.** Next 16 renames the middleware convention. The edge gate lives in `src/proxy.ts` and exports `proxy()` (not `src/middleware.ts` / `middleware()`). See `AGENTS.md`.
+- **Tailwind v4, CSS-based config.** No `tailwind.config.ts`. Configuration is CSS-first in `src/app/globals.css` (`@import "tailwindcss"` + `@theme`), built via `@tailwindcss/postcss`.
+- **`@node-rs/argon2`.** PIN hashing uses `@node-rs/argon2` (named `hash`/`verify` + `ARGON2_OPTS`) rather than the `argon2` package.
 
 ---
 
@@ -293,138 +301,154 @@ WHERE i.archived = false
 GROUP BY i.id;
 
 CREATE UNIQUE INDEX item_stock_pk ON item_stock(item_id);
--- Refresh hook: trigger AFTER INSERT on stock_transactions
--- enqueues a debounced refresh (or use REFRESH CONCURRENTLY on each insert
--- if volume stays low — it will, with 5 users).
+-- As-built (migrations/20260520000008_item_stock.sql): refresh is driven by a
+-- SECURITY DEFINER function refresh_item_stock() with a locked
+-- search_path = pg_catalog, public, fired by an
+--   CREATE TRIGGER refresh_item_stock_on_txn AFTER INSERT ON stock_transactions
+--   FOR EACH STATEMENT EXECUTE FUNCTION refresh_item_stock();
+-- doing REFRESH MATERIALIZED VIEW CONCURRENTLY item_stock. SECURITY DEFINER is
+-- required because the matview is owned by postgres while the caller is
+-- service_role/authenticated (otherwise: "permission denied for materialized
+-- view"). Grants: REVOKE ALL ... FROM PUBLIC, anon, authenticated, service_role;
+-- then GRANT SELECT TO authenticated, service_role.
 ```
 
 ### 5.1 Row-Level Security policies (summary)
 
 ```sql
--- Enable RLS on every domain table
-ALTER TABLE items, recipes, recipe_components, batches,
-             stock_transactions, recounts, recount_lines,
-             suppliers, profiles ENABLE ROW LEVEL SECURITY;
+-- As-built: migrations/20260520000007_rls.sql. RLS is enabled with one
+-- ALTER TABLE per table (ALTER TABLE does not accept a comma list — the
+-- comma-list form drafted earlier is invalid SQL), and every write policy
+-- carries an explicit WITH CHECK. The shipped set also covers items,
+-- waste_reasons, and unit_conversions, which the early draft omitted.
+
+-- Enable RLS — one statement per table
+ALTER TABLE items              ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipes            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recipe_components  ENABLE ROW LEVEL SECURITY;
+ALTER TABLE batches            ENABLE ROW LEVEL SECURITY;
+ALTER TABLE stock_transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recounts           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE recount_lines      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE suppliers          ENABLE ROW LEVEL SECURITY;
+ALTER TABLE profiles           ENABLE ROW LEVEL SECURITY;
+ALTER TABLE waste_reasons      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE unit_conversions   ENABLE ROW LEVEL SECURITY;
 
 -- Helper: get the caller's role from JWT claims
 CREATE FUNCTION auth_role() RETURNS user_role AS $$
   SELECT role FROM profiles WHERE user_id = auth.uid();
 $$ LANGUAGE sql STABLE;
 
--- Recipes: owner-only for everything
-CREATE POLICY recipes_owner_only ON recipes
-  FOR ALL USING (auth_role() = 'owner');
-CREATE POLICY components_owner_only ON recipe_components
-  FOR ALL USING (auth_role() = 'owner');
+-- Recipes: owner only (read + write)
+CREATE POLICY recipes_owner_only ON recipes FOR ALL USING (auth_role() = 'owner') WITH CHECK (auth_role() = 'owner');
+CREATE POLICY components_owner_only ON recipe_components FOR ALL USING (auth_role() = 'owner') WITH CHECK (auth_role() = 'owner');
 
--- Suppliers: owner can write; lead/staff can read name only
--- (column-level via views — see below)
-CREATE POLICY suppliers_owner_write ON suppliers
-  FOR INSERT WITH CHECK (auth_role() = 'owner');
-CREATE POLICY suppliers_owner_update ON suppliers
-  FOR UPDATE USING (auth_role() = 'owner');
-CREATE POLICY suppliers_read_all ON suppliers
-  FOR SELECT USING (true);
+-- Items: read all authenticated; write owner
+CREATE POLICY items_read_all ON items FOR SELECT USING (true);
+CREATE POLICY items_owner_write ON items FOR INSERT WITH CHECK (auth_role() = 'owner');
+CREATE POLICY items_owner_update ON items FOR UPDATE USING (auth_role() = 'owner');
 
--- stock_transactions: anyone authenticated can INSERT non-recount types;
--- only owner+lead can insert recount_adjust;
--- nobody can UPDATE/DELETE (also revoked at table level)
-CREATE POLICY txn_insert ON stock_transactions
-  FOR INSERT WITH CHECK (
-    auth_role() IN ('owner','lead','staff')
-    AND (txn_type <> 'recount_adjust' OR auth_role() IN ('owner','lead'))
-  );
+-- Suppliers: read all; write owner
+CREATE POLICY suppliers_read_all ON suppliers FOR SELECT USING (true);
+CREATE POLICY suppliers_owner_write ON suppliers FOR INSERT WITH CHECK (auth_role() = 'owner');
+CREATE POLICY suppliers_owner_update ON suppliers FOR UPDATE USING (auth_role() = 'owner');
 
--- Hide unit_cost from staff. Two layers:
---   1. A SECURITY DEFINER view nulls unit_cost for staff sessions.
---   2. A column-level revoke prevents direct SELECT of unit_cost by anyone
---      authenticated as staff, even if they bypass the view.
-CREATE VIEW stock_transactions_safe
-  WITH (security_invoker = false) AS  -- runs as definer (typically `postgres`)
+-- Batches: read all; write owner+lead+staff
+CREATE POLICY batches_read_all ON batches FOR SELECT USING (true);
+CREATE POLICY batches_write_staff ON batches FOR INSERT WITH CHECK (auth_role() IN ('owner','lead','staff'));
+CREATE POLICY batches_update_staff ON batches FOR UPDATE USING (auth_role() IN ('owner','lead','staff'));
+
+-- stock_transactions: INSERT only; recount_adjust restricted to owner+lead;
+-- nobody can UPDATE/DELETE (also revoked at table level — see §3.3 / §7).
+CREATE POLICY txn_insert ON stock_transactions FOR INSERT WITH CHECK (
+  auth_role() IN ('owner','lead','staff')
+  AND (txn_type <> 'recount_adjust' OR auth_role() IN ('owner','lead'))
+);
+
+-- Recounts: owner+lead (read + write)
+CREATE POLICY recounts_lead_all ON recounts FOR ALL USING (auth_role() IN ('owner','lead')) WITH CHECK (auth_role() IN ('owner','lead'));
+CREATE POLICY recount_lines_lead_all ON recount_lines FOR ALL USING (auth_role() IN ('owner','lead')) WITH CHECK (auth_role() IN ('owner','lead'));
+
+-- Profiles: self-read; owner manages all
+CREATE POLICY profiles_self_read ON profiles FOR SELECT USING (user_id = auth.uid() OR auth_role() = 'owner');
+CREATE POLICY profiles_owner_write ON profiles FOR ALL USING (auth_role() = 'owner') WITH CHECK (auth_role() = 'owner');
+
+-- Waste reasons + unit conversions: read all; write owner
+CREATE POLICY waste_reasons_read ON waste_reasons FOR SELECT USING (true);
+CREATE POLICY waste_reasons_owner ON waste_reasons FOR ALL USING (auth_role() = 'owner') WITH CHECK (auth_role() = 'owner');
+CREATE POLICY uconv_read ON unit_conversions FOR SELECT USING (true);
+CREATE POLICY uconv_owner ON unit_conversions FOR ALL USING (auth_role() = 'owner') WITH CHECK (auth_role() = 'owner');
+
+-- Hide unit_cost from staff via a definer-rights view.
+CREATE OR REPLACE VIEW stock_transactions_safe
+  WITH (security_invoker = false) AS  -- runs as definer (postgres)
   SELECT id, item_id, batch_id, txn_type, qty_delta,
          CASE WHEN auth_role() = 'staff' THEN NULL ELSE unit_cost END AS unit_cost,
          supplier_id, reference_txn_id, reason_code, notes,
          performed_by, performed_at
   FROM stock_transactions;
 
--- Application code uses this view exclusively. The base table is reachable
--- only via INSERT (write path) and via service-role queries in trusted
--- server-side report code.
+-- Supabase default privileges grant ALL on new views/matviews to
+-- anon/authenticated/service_role; PUBLIC alone does not cover them, so revoke
+-- those named roles explicitly, then grant only what we want.
+REVOKE ALL ON stock_transactions_safe FROM PUBLIC, anon, authenticated, service_role;
 GRANT SELECT ON stock_transactions_safe TO authenticated;
 REVOKE SELECT ON stock_transactions FROM authenticated;
 GRANT INSERT ON stock_transactions TO authenticated;  -- governed by RLS above
-
--- Recounts: owner+lead
-CREATE POLICY recounts_lead_write ON recounts
-  FOR ALL USING (auth_role() IN ('owner','lead'));
-
--- Profiles: owner manages all; users see their own row
-CREATE POLICY profiles_self_read ON profiles
-  FOR SELECT USING (user_id = auth.uid() OR auth_role() = 'owner');
-CREATE POLICY profiles_owner_write ON profiles
-  FOR ALL USING (auth_role() = 'owner');
 ```
 
 ---
 
 ## 6. Folder Structure
 
+As-built `src/` layout (matches the repository; the early draft's tree has been
+reconciled). Note: `(auth)`, `(kitchen)`, `(office)` shipped as route groups, but
+the admin area shipped as a **plain `admin/` segment** (no parentheses). Several
+draft component folders (`numpad/`, `item-picker/`, `quantity-input/`,
+`primitives/`, `lib/format/`, `lib/tailwind/`) were not built as named; the real
+shared UI and lib are listed below.
+
 ```
 inventoryman/
 ├── src/
-│   ├── app/                              # Next.js App Router
+│   ├── app/                              # Next.js 16 App Router
 │   │   ├── (auth)/
-│   │   │   ├── login/                    # Owner email/password
-│   │   │   └── pin/                      # Lead/Staff PIN entry
+│   │   │   ├── error.tsx
+│   │   │   ├── login/                    # Owner email/password (page + actions)
+│   │   │   └── pin/                      # Lead/Staff PIN entry (page + actions)
 │   │   ├── (kitchen)/                    # All roles, touch-optimized
 │   │   │   ├── stock/                    # Live stock dashboard
-│   │   │   ├── expiring/                 # Expiring within 48h
-│   │   │   └── log/
-│   │   │       ├── purchase/
-│   │   │       ├── prep/
-│   │   │       └── waste/
+│   │   │   ├── expiring/                 # Expiring-soon list
+│   │   │   └── log/{purchase,prep,waste}/ # each: page.tsx + actions.ts
 │   │   ├── (office)/                     # Owner + Lead
-│   │   │   ├── reports/
-│   │   │   │   ├── stock/
-│   │   │   │   ├── waste/
-│   │   │   │   ├── cogs/
-│   │   │   │   └── variance/
-│   │   │   ├── recount/
-│   │   │   │   ├── new/
-│   │   │   │   └── [id]/
+│   │   │   ├── reports/                  # cogs, stock, variance, waste (+ _helpers, _ReportNav, _DateRangePicker)
+│   │   │   ├── recount/                  # new/, [id]/, actions.ts
 │   │   │   └── reorder/
-│   │   ├── (admin)/                      # Owner-only
-│   │   │   ├── items/
-│   │   │   ├── recipes/
-│   │   │   ├── suppliers/
-│   │   │   └── users/
-│   │   ├── api/                          # Webhooks, PWA manifest, health
+│   │   ├── admin/                        # Owner-only — PLAIN segment (not (admin))
+│   │   │   ├── layout.tsx
+│   │   │   ├── page.tsx                  # admin index
+│   │   │   ├── items/                    # list, new/, [id]/edit/, _ItemForm, actions
+│   │   │   ├── recipes/                  # list, [itemId]/edit/, _RecipeForm, actions
+│   │   │   ├── suppliers/                # list, new/, [id]/edit/, _SupplierForm, actions
+│   │   │   └── users/                    # list, new/, [id]/edit/, actions
+│   │   ├── api/
+│   │   │   └── telemetry/route.ts        # POST client timing → telemetry_events
 │   │   ├── layout.tsx
-│   │   ├── globals.css
-│   │   └── manifest.ts
+│   │   ├── page.tsx
+│   │   ├── globals.css                   # Tailwind v4 (@import "tailwindcss" + @theme)
+│   │   ├── icon.tsx                      # generated PWA icon
+│   │   ├── manifest.ts                   # PWA manifest (manifest only — no service worker)
+│   │   └── favicon.ico
 │   │
 │   ├── domain/                           # PURE TypeScript — no React/Supabase
-│   │   ├── item/
-│   │   │   ├── item.ts
-│   │   │   ├── category.ts
-│   │   │   └── unit-conversion.ts
-│   │   ├── recipe/
-│   │   │   ├── recipe.ts
-│   │   │   ├── recipe-version.ts
-│   │   │   ├── cost-rollup.ts
-│   │   │   └── cycle-detector.ts
-│   │   ├── batch/
-│   │   │   ├── batch.ts
-│   │   │   └── fifo-consumer.ts
-│   │   ├── transaction/
-│   │   │   ├── transaction.ts
-│   │   │   └── ledger.ts
-│   │   ├── recount/
-│   │   │   ├── recount.ts
-│   │   │   └── variance-calculator.ts
-│   │   ├── reorder/
-│   │   │   └── reorder-suggester.ts
-│   │   └── errors.ts
+│   │   ├── item/                         # item, category, unit-conversion, index
+│   │   ├── recipe/                       # recipe, cost-rollup, cycle-detector, index
+│   │   ├── batch/                        # batch, fifo-consumer, index
+│   │   ├── transaction/                  # transaction, index
+│   │   ├── recount/                      # recount, variance-calculator, index
+│   │   ├── reorder/                      # reorder-suggester, index
+│   │   └── supplier/                     # supplier, index
 │   │
 │   ├── application/                      # Use cases — orchestration
 │   │   ├── log-purchase.ts
@@ -433,18 +457,14 @@ inventoryman/
 │   │   ├── start-recount.ts
 │   │   ├── complete-recount.ts
 │   │   ├── publish-recipe-version.ts
-│   │   ├── archive-item.ts
 │   │   ├── suggest-reorder.ts
-│   │   └── reports/
-│   │       ├── stock-report.ts
-│   │       ├── waste-report.ts
-│   │       ├── cogs-report.ts
-│   │       └── variance-report.ts
+│   │   └── reports/                      # stock-, waste-, cogs-, variance-report
 │   │
 │   ├── ports/                            # Interfaces only — no impl
 │   │   ├── item-repository.ts
 │   │   ├── recipe-repository.ts
 │   │   ├── batch-repository.ts
+│   │   ├── recount-repository.ts         # findById, save
 │   │   ├── transaction-ledger.ts
 │   │   ├── supplier-repository.ts
 │   │   ├── profile-repository.ts
@@ -452,61 +472,57 @@ inventoryman/
 │   │   └── id-generator.ts
 │   │
 │   ├── infra/                            # Adapters
-│   │   ├── supabase/
-│   │   │   ├── client.ts                 # server / browser / service-role clients
-│   │   │   ├── item-repository.ts
-│   │   │   ├── recipe-repository.ts
-│   │   │   ├── batch-repository.ts
-│   │   │   ├── transaction-ledger.ts
-│   │   │   ├── supplier-repository.ts
-│   │   │   └── profile-repository.ts
+│   │   ├── supabase/                     # client + item/recipe/batch/recount/supplier repos, transaction-ledger
 │   │   ├── auth/
-│   │   │   ├── pin-auth.ts
-│   │   │   └── session.ts
-│   │   ├── clock-system.ts
-│   │   ├── id-uuid.ts
+│   │   │   └── pin-auth.ts               # @node-rs/argon2 hash/verify
+│   │   ├── clock.ts
+│   │   ├── id-generator.ts
 │   │   └── config.ts
 │   │
 │   ├── ui/                               # Shared React components (no biz logic)
-│   │   ├── numpad/
-│   │   ├── item-picker/
-│   │   ├── quantity-input/
-│   │   ├── pin-keypad/
-│   │   └── primitives/                   # Button, Modal, Toast, Card
+│   │   ├── Nav.tsx
+│   │   ├── CopyButton.tsx
+│   │   ├── idle-logout/IdleLogout.tsx
+│   │   ├── pin-keypad/PinKeypad.tsx
+│   │   └── pin-switcher/PinSwitcher.tsx  # persistent PIN switcher in header
 │   │
-│   └── lib/
-│       ├── zod-schemas/                  # Server Action input validators
-│       ├── format/                       # qty formatters, currency, dates
-│       └── tailwind/
+│   ├── lib/
+│   │   ├── active-operator.ts            # active_operator_* cookie helpers
+│   │   ├── id.ts · money.ts · qty.ts · result.ts
+│   │   └── zod-schemas/                  # log-purchase, log-waste, prep-batch
+│   │
+│   └── proxy.ts                          # Next 16 edge gate (was src/middleware.ts)
 │
 ├── supabase/
-│   ├── migrations/                       # *.sql forward-only
+│   ├── migrations/                       # *.sql forward-only (000001…000012)
 │   ├── seed.sql
-│   └── rls/                              # Policies kept readable, applied via migrations
+│   ├── snippets/
+│   └── config.toml
 │
 ├── tests/
-│   ├── unit/                             # Domain + use cases, in-memory ports
-│   ├── integration/                      # Adapters → local Supabase
-│   ├── e2e/                              # Playwright — golden paths
-│   └── fixtures/
+│   ├── unit/                             # domain/ + application/ + lib/ + infra/, in-memory ports
+│   ├── integration/                      # adapters → local Supabase (+ rls.test.ts, pin-auth.test.ts)
+│   ├── e2e/                              # Playwright — owner-login, recount, staff-log-purchase (+ seed.ts)
+│   └── fixtures/in-memory/               # in-memory port implementations
 │
 ├── public/
 ├── docs/
-│   ├── superpowers/
-│   │   ├── specs/                        # This file
-│   │   └── plans/                        # Implementation plan (next)
-│   └── runbooks/
+│   └── superpowers/
+│       ├── specs/                        # This file
+│       └── plans/                        # Implementation plan (build record)
+│   # docs/runbooks/ — DEFERRED (post-v1), not yet created
 │
 ├── .github/workflows/
-│   ├── ci.yml                            # Lint + typecheck + unit + integration + e2e
-│   └── migrate.yml                       # Supabase migration on merge to main
+│   └── ci.yml                            # verify + integration + e2e (migrate.yml/deploy.yml DEFERRED)
 │
 ├── package.json
 ├── tsconfig.json
-├── tailwind.config.ts
-├── next.config.mjs
+├── next.config.ts                        # (not next.config.mjs)
+├── postcss.config.mjs                    # @tailwindcss/postcss (no tailwind.config.ts)
+├── eslint.config.mjs
 ├── playwright.config.ts
 ├── vitest.config.ts
+├── vitest.config.integration.ts          # separate integration runner
 └── .env.example
 ```
 
@@ -515,7 +531,7 @@ inventoryman/
 ## 7. Security Considerations
 
 1. **Defense in depth**: Application-layer authorization in every use case **plus** Postgres RLS. A bug in either layer is not catastrophic on its own.
-2. **PIN auth**: Argon2id with sane defaults (m=64MB, t=3, p=4). Brute-force protection via a per-tablet rate limiter (max 5 wrong PINs in 60s → 5-minute lockout). PINs are never logged.
+2. **PIN auth**: Argon2id via **`@node-rs/argon2`** with `ARGON2_OPTS` (`memoryCost = 1 << 16` ≈ 64MB, `timeCost = 3`, `parallelism = 4`; see `src/infra/auth/pin-auth.ts`). Brute-force protection via a per-tablet rate limiter (max 5 wrong PINs in 60s → 5-minute lockout). PINs are never logged.
 3. **Session attribution**: The tablet's long-lived Supabase session belongs to a "device user" with the role of the highest-PIN-authenticated person. Each mutation also writes `performed_by` from the current PIN session → individual attribution survives even when the underlying Supabase session is shared.
 4. **Append-only transactions**: `UPDATE` and `DELETE` revoked at the table level for `stock_transactions`. Corrections are offsetting transactions.
 5. **Server-side validation**: Every Server Action wraps its inputs in a Zod schema. Schema parse failure returns a typed error to the UI; nothing reaches the use case.
@@ -523,8 +539,9 @@ inventoryman/
 7. **Cost data isolation**: `stock_transactions_safe` view nulls `unit_cost` for staff. UI never queries the raw table for staff sessions.
 8. **CSRF**: Next.js Server Actions provide built-in CSRF protection via origin checks.
 9. **Audit log**: All writes carry `performed_by` + `performed_at`. Reports include who-did-what columns.
-10. **Backups**: Supabase nightly backup (7-day retention on free tier) + a weekly logical dump (`pg_dump`) pushed to a free Cloudflare R2 bucket. Restore drill documented in `docs/runbooks/restore.md`.
-11. **Dependency hygiene**: `npm audit` runs in CI; Dependabot weekly PRs.
+10. **Backups** — **DEFERRED (post-v1).** Planned: Supabase nightly backup (7-day retention on free tier) + a weekly logical dump (`pg_dump`) pushed to a free Cloudflare R2 bucket, with a restore drill in `docs/runbooks/restore.md`. Not built in v1 — `docs/runbooks/` does not yet exist.
+11. **Dependency hygiene**: Dependabot weekly PRs (grouped minor/patch + actions) are live. (`npm audit` in CI is not yet wired — DEFERRED.)
+12. **Error monitoring** — **DEFERRED (post-v1).** Sentry is not installed (no `@sentry/*` dependency). The intended integration is described in §7/§9 for future work.
 
 ---
 
@@ -569,13 +586,13 @@ inventoryman/
 ## 9. Deployment Strategy
 
 **Stack**
-- **Frontend/backend**: Next.js 15 (App Router) on Vercel Hobby (free).
+- **Frontend/backend**: Next.js **16.2.6** (App Router) on Vercel Hobby (free).
 - **Database**: Supabase free tier (Postgres 16, 500MB, 2GB egress/mo — plenty for 5 users).
 - **Auth**: Supabase Auth.
 - **Storage**: Supabase Storage (free tier — only used for occasional item photos in v1; optional).
 - **CI**: GitHub Actions free tier.
-- **Error monitoring**: Sentry free tier.
-- **Backups**: Supabase nightly + weekly `pg_dump` → Cloudflare R2 free tier.
+- **Error monitoring**: Sentry free tier — **DEFERRED (post-v1)**, not installed.
+- **Backups**: Supabase nightly + weekly `pg_dump` → Cloudflare R2 free tier — **DEFERRED (post-v1)**.
 
 **Environments**
 | Env | Purpose | Hosting |
@@ -584,11 +601,12 @@ inventoryman/
 | `preview` | Per-PR | Vercel preview deployment + shared "preview" Supabase project |
 | `production` | Real restaurant | Vercel production + Supabase production project |
 
-**Pipeline**
-1. PR opened → GitHub Actions runs lint, typecheck, unit, integration, e2e.
-2. PR approved → squash-merge to `main`.
-3. `main` push → Vercel auto-deploys production.
-4. `supabase/migrations/*.sql` changes → migration job applies them via Supabase CLI **before** the Vercel deploy goes live (using a deploy hook).
+**Pipeline (as-built — `.github/workflows/ci.yml`, three jobs):**
+1. **`verify`** — `eslint`, `tsc --noEmit`, `test:coverage` (Vitest unit + coverage), `next build`.
+2. **`integration`** — `supabase start` then `test:integration` (Vitest against local Postgres, separate `vitest.config.integration.ts`).
+3. **`e2e`** — `next build` + `npm start`, then Playwright (`test:e2e`).
+
+**DEFERRED (post-v1):** automatic Vercel production deploy on `main`, a `migrate.yml`/deploy-hook job that applies `supabase/migrations/*.sql` before the deploy goes live, and the R2 backup cron. Production deploy is currently owner-driven/manual.
 
 **Migrations**
 - Forward-only. No `DROP COLUMN` without a two-step deprecation (rename → app stops referencing → drop a release later).
@@ -599,9 +617,9 @@ inventoryman/
 - If we exhaust the free tier, escalation path is documented: Supabase Pro ($25) + Vercel Pro ($20) = ~$45/month.
 
 **Observability**
-- Vercel Analytics for page-load timing.
-- Sentry for errors with source maps.
-- Custom event: every Server Action emits a structured log with `userId`, `role`, `useCase`, `durationMs`.
+- Custom telemetry is **live**: the client posts log-event timings to `POST /api/telemetry`, persisted in the `telemetry_events` table (see §11).
+- Vercel Analytics for page-load timing — **DEFERRED (post-v1)**, not installed.
+- Sentry for errors with source maps — **DEFERRED (post-v1)**, not installed.
 
 ---
 
@@ -623,7 +641,7 @@ inventoryman/
 
 Measured at the 30-day and 90-day marks post-launch.
 
-1. **Log-event latency**: Median time from "tap Log Purchase" to "submitted" on the kitchen tablet ≤ 10 seconds. Telemetry: client-side timing event.
+1. **Log-event latency**: Median time from "tap Log Purchase" to "submitted" on the kitchen tablet ≤ 10 seconds. Telemetry mechanism is **live as-built**: a client-side timing event is sent via `POST /api/telemetry` and persisted to the `telemetry_events` table (`supabase/migrations/20260520000012_telemetry_events.sql`).
 2. **Manager time on inventory**: Self-reported weekly time on stock-taking + ordering ≤ 50% of pre-launch baseline. Telemetry: short survey at launch and at 30/90 days.
 
 ---
