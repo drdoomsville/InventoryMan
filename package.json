@@ -18,36 +18,36 @@
   },
   "dependencies": {
     "@node-rs/argon2": "^2.0.2",
-    "@supabase/ssr": "^0.10.3",
+    "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.106.1",
     "decimal.js": "^10.6.0",
-    "next": "16.2.6",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
+    "next": "16.2.11",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
     "zod": "^4.4.3"
   },
   "overrides": {
     "postcss": "^8.5.10"
   },
   "devDependencies": {
-    "@playwright/test": "^1.60.0",
+    "@playwright/test": "^1.61.1",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@types/node": "^25",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^4.1.7",
+    "@vitest/coverage-v8": "^4.1.10",
     "eslint": "^9",
-    "eslint-config-next": "16.2.6",
+    "eslint-config-next": "16.2.11",
     "husky": "^9.1.7",
     "jsdom": "^29.1.1",
     "playwright": "^1.60.0",
-    "prettier": "^3.8.3",
-    "supabase": "^2.101.0",
+    "prettier": "^3.9.6",
+    "supabase": "^2.109.1",
     "tailwindcss": "^4",
     "typescript": "^6",
     "vitest": "^4.1.7",
-    "wait-on": "^9.0.10"
+    "wait-on": "^9.1.0"
   }
 }
